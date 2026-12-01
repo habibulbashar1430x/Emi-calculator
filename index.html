@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>EMI Calculator</title>
+<meta name="theme-color" content="#0b5ed7">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EMI Calculator">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Noto Sans Bengali", "Kalpurush", "SolaimanLipi", system-ui, sans-serif;
+    background: #eef2f7;
+    color: #1d2733;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 16px;
+  }
+  .app { width: 100%; max-width: 460px; }
+  header {
+    background: linear-gradient(135deg, #0b5ed7, #0a3d91);
+    color: #fff;
+    border-radius: 16px;
+    padding: 20px;
+    text-align: center;
+    margin-bottom: 14px;
+  }
+  header h1 { font-size: 24px; letter-spacing: .5px; }
+  header p { font-size: 13px; opacity: .9; margin-top: 6px; }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.06);
+  }
+  label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  input[type="text"] {
+    width: 100%;
+    font-size: 22px;
+    padding: 12px 14px;
+    border: 2px solid #cfd8e3;
+    border-radius: 12px;
+    outline: none;
+    font-family: inherit;
+  }
+  input[type="text"]:focus { border-color: #0b5ed7; }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; }
+  .err { color: #c62828; font-size: 13px; margin-top: 6px; min-height: 16px; }
+  .line {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px dashed #dde3ea;
+    font-size: 15px;
+  }
+  .line:last-child { border-bottom: none; }
+  .line span:last-child { font-weight: 700; text-align: right; }
+  .hl {
+    background: #e8f1ff;
+    border-radius: 10px;
+    padding: 12px 10px;
+    border-bottom: none;
+    margin: 4px 0;
+  }
+  .hl2 {
+    background: #e6f6ec;
+    border-radius: 10px;
+    padding: 12px 10px;
+    border-bottom: none;
+    margin: 4px 0;
+  }
+  .big { font-size: 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { padding: 9px 8px; text-align: center; border-bottom: 1px solid #e6ebf1; }
+  th { background: #f3f6fa; font-size: 13px; }
+  tr.sel td { background: #fff7d6; font-weight: 700; }
+  h2 { font-size: 16px; margin-bottom: 8px; }
+  footer { text-align: center; font-size: 13px; color: #55657a; padding: 8px 0 20px; line-height: 1.7; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <h1>EMI Calculator</h1>
+    <p>Made By Habibul Bashar</p>
+    <p>®My Telecome</p>
+  </header>
+
+  <div class="card">
+    <div class="row">
+      <div style="flex:2">
+        <label for="price">প্রাইজ (টাকা)</label>
+        <input type="text" id="price" inputmode="decimal" placeholder="যেমন: ১০০০০" autocomplete="off">
+      </div>
+      <div style="flex:1">
+        <label for="months">মাস</label>
+        <input type="text" id="months" inputmode="numeric" value="6" autocomplete="off">
+      </div>
+    </div>
+    <div class="err" id="err"></div>
+  </div>
+
+  <div id="result" class="hidden">
+    <div class="card">
+      <div class="line"><span>মূল প্রাইজ</span><span id="r-price"></span></div>
+      <div class="line"><span>৯% লাভ</span><span id="r-profit"></span></div>
+      <div class="line"><span>মোট টাকা (প্রাইজ + ৯%)</span><span id="r-total"></span></div>
+      <div class="line"><span>২৫% ডাউন পেমেন্ট</span><span id="r-down"></span></div>
+      <div class="line hl"><span>ডাউন পেমেন্ট (রাউন্ড)</span><span class="big" id="r-round"></span></div>
+      <div class="line"><span>বাকি টাকা (মোট − ২৫%)</span><span id="r-remain"></span></div>
+      <div class="line hl2"><span>প্রতি মাসে কিস্তি (<span id="r-m"></span> মাস)</span><span class="big" id="r-emi"></span></div>
+    </div>
+
+    <div class="card">
+      <h2>মাস অনুযায়ী কিস্তি</h2>
+      <table>
+        <thead><tr><th>মাস</th><th>প্রতি মাসে কিস্তি</th></tr></thead>
+        <tbody id="tbl"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <footer>
+    EMI Calculator<br>
+    Made By Habibul Bashar<br>
+    ®My Telecome
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var BN = ["০","১","২","৩","৪","৫","৬","৭","৮","৯"];
+
+  // বাংলা সংখ্যাকে ইংরেজি সংখ্যায় রূপান্তর
+  function toEnDigits(s) {
+    return String(s).replace(/[০-৯]/g, function (d) { return String(d.charCodeAt(0) - 2534); });
+  }
+  // ইংরেজি সংখ্যাকে বাংলা সংখ্যায় রূপান্তর
+  function toBnDigits(s) {
+    return String(s).replace(/[0-9]/g, function (d) { return BN[Number(d)]; });
+  }
+
+  // সব হিসাব BigInt দিয়ে — যাতে দশমিকের কোনো ভুল না হয়।
+  // ইউনিট: 1 টাকা = 1,000,000 ইউনিট (1 পয়সা = 10,000 ইউনিট)
+  var U = 1000000n;
+  var STEP = 500n * U; // ৫০০ টাকার ধাপ
+
+  // বাংলাদেশি কমা সহ ফরম্যাট (১,২৩,৪৫৬)
+  function groupBD(intStr) {
+    if (intStr.length <= 3) return intStr;
+    var last3 = intStr.slice(-3);
+    var rest = intStr.slice(0, -3);
+    rest = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ",");
+    return rest + "," + last3;
+  }
+
+  // ইউনিট থেকে টাকা (সর্বোচ্চ ২ দশমিক, হাফ-আপ) — স্ট্রিং
+  function money(units) {
+    var cents = (units + 5000n) / 10000n; // পয়সায়
+    var whole = cents / 100n;
+    var frac = cents % 100n;
+    var s = groupBD(whole.toString());
+    if (frac !== 0n) {
+      var f = frac.toString();
+      if (f.length < 2) f = "0" + f;
+      s += "." + f;
+    }
+    return toBnDigits(s) + " ৳";
+  }
+
+  // ইনপুট থেকে পয়সায় রূপান্তর (সর্বোচ্চ ২ দশমিক)
+  function parsePriceToCents(raw) {
+    var s = toEnDigits(raw).replace(/[,\s৳]/g, "");
+    if (!/^\d+(\.\d{0,2})?$/.test(s)) return null;
+    var parts = s.split(".");
+    var frac = (parts[1] || "");
+    while (frac.length < 2) frac += "0";
+    return BigInt(parts[0]) * 100n + BigInt(frac);
+  }
+
+  var priceEl = document.getElementById("price");
+  var monthsEl = document.getElementById("months");
+  var errEl = document.getElementById("err");
+  var resEl = document.getElementById("result");
+
+  var MAX_CENTS = 100000000000n; // ১০০ কোটি টাকা পর্যন্ত
+
+  function emiUnits(remainUnits, m) {
+    // remainUnits / m, পয়সায় হাফ-আপ রাউন্ড করে আবার ইউনিটে
+    var denom = m * 10000n;
+    var cents = (remainUnits * 2n + denom) / (2n * denom);
+    return cents * 10000n;
+  }
+
+  function calc() {
+    errEl.textContent = "";
+    var rawPrice = priceEl.value.trim();
+    if (rawPrice === "") { resEl.classList.add("hidden"); return; }
+
+    var priceCents = parsePriceToCents(rawPrice);
+    if (priceCents === null) {
+      errEl.textContent = "সঠিক সংখ্যা লিখুন (সর্বোচ্চ ২ দশমিক)।";
+      resEl.classList.add("hidden");
+      return;
+    }
+    if (priceCents <= 0n) {
+      errEl.textContent = "প্রাইজ ০ এর বেশি হতে হবে।";
+      resEl.classList.add("hidden");
+      return;
+    }
+    if (priceCents > MAX_CENTS) {
+      errEl.textContent = "প্রাইজ অনেক বেশি হয়ে গেছে।";
+      resEl.classList.add("hidden");
+      return;
+    }
+
+    var mRaw = toEnDigits(monthsEl.value).replace(/\s/g, "");
+    var months = 6n;
+    if (mRaw !== "") {
+      if (!/^\d+$/.test(mRaw) || BigInt(mRaw) < 1n || BigInt(mRaw) > 120n) {
+        errEl.textContent = "মাস ১ থেকে ১২০ এর মধ্যে লিখুন।";
+        resEl.classList.add("hidden");
+        return;
+      }
+      months = BigInt(mRaw);
+    } else {
+      errEl.textContent = "মাস লিখুন।";
+      resEl.classList.add("hidden");
+      return;
+    }
+
+    // ---- হিসাব ----
+    var priceU  = priceCents * 10000n;          // মূল প্রাইজ
+    var totalU  = priceCents * 10900n;          // প্রাইজ × ১.০৯
+    var profitU = totalU - priceU;              // ৯% লাভ
+    var downU   = totalU / 4n;                  // ২৫% (সঠিক: totalU সবসময় ৪ দিয়ে ভাগ হয়)
+    var roundU  = ((downU + STEP - 1n) / STEP) * STEP; // ৫০০ এর পরের পূর্ণ সংখ্যায় রাউন্ড আপ
+    var remainU = totalU - downU;               // বাকি (রাউন্ড ছাড়া)
+    var emiU    = emiUnits(remainU, months);
+
+    document.getElementById("r-price").textContent  = money(priceU);
+    document.getElementById("r-profit").textContent = money(profitU);
+    document.getElementById("r-total").textContent  = money(totalU);
+    document.getElementById("r-down").textContent   = money(downU);
+    document.getElementById("r-round").textContent  = money(roundU);
+    document.getElementById("r-remain").textContent = money(remainU);
+    document.getElementById("r-m").textContent      = toBnDigits(months.toString());
+    document.getElementById("r-emi").textContent    = money(emiU);
+
+    // মাসের টেবিল (১ থেকে ১২ + নির্বাচিত মাস)
+    var list = [];
+    for (var i = 1; i <= 12; i++) list.push(BigInt(i));
+    if (months > 12n) list.push(months);
+
+    var html = "";
+    for (var k = 0; k < list.length; k++) {
+      var mm = list[k];
+      html += "<tr" + (mm === months ? ' class="sel"' : "") + ">" +
+              "<td>" + toBnDigits(mm.toString()) + " মাস</td>" +
+              "<td>" + money(emiUnits(remainU, mm)) + "</td></tr>";
+    }
+    document.getElementById("tbl").innerHTML = html;
+
+    resEl.classList.remove("hidden");
+  }
+
+  // টাইপ করার সময় শুধু সংখ্যা/দশমিক রাখা এবং বাংলা সংখ্যা ইংরেজিতে রূপান্তর
+  priceEl.addEventListener("input", function () {
+    var v = toEnDigits(priceEl.value).replace(/[^0-9.]/g, "");
+    var firstDot = v.indexOf(".");
+    if (firstDot !== -1) {
+      v = v.slice(0, firstDot + 1) + v.slice(firstDot + 1).replace(/\./g, "");
+    }
+    priceEl.value = v;
+    calc();
+  });
+  monthsEl.addEventListener("input", function () {
+    monthsEl.value = toEnDigits(monthsEl.value).replace(/[^0-9]/g, "");
+    calc();
+  });
+})();
+</script>
+
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  });
+}
+</script>
+</body>
+</html>
