@@ -29,6 +29,11 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Install ImageMagick
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y imagemagick
+
       - name: Icon, splash and colors
         run: |
           IM=$(command -v magick || command -v convert)
@@ -56,7 +61,7 @@ jobs:
             s=$(( m * 35 / 100 ))
             $IM -size ${w}x${h} xc:'#0E1A3A' \( splash-logo.png -resize ${s}x${s} \) -gravity center -composite "$f"
           done
-          sed -i 's/#303F9F/#0E1A3A/g; s/#3F51B5/#0E1A3A/g' $R/values/colors.xml
+          if [ -f $R/values/colors.xml ]; then sed -i 's/#303F9F/#0E1A3A/g; s/#3F51B5/#0E1A3A/g' $R/values/colors.xml; fi
 
       - name: Fixed signing key and version
         run: |
