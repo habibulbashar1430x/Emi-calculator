@@ -22,12 +22,48 @@ jobs:
       - name: Prepare app
         run: |
           mkdir -p www
-          cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png www/
+          cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png fira-Medium.woff fira-SemiBold.woff fira-Bold.woff www/
           npm init -y
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap init "EMI Calculator" com.mytelecome.emi --web-dir www
           npx cap add android
           npx cap sync android
+
+      - name: Icon, splash and colors
+        run: |
+          IM=$(command -v magick || command -v convert)
+          ID=identify
+          if command -v magick >/dev/null 2>&1; then ID="magick identify"; fi
+          R=android/app/src/main/res
+          find $R -name 'ic_launcher*.webp' -delete
+          for pair in mdpi:108:48 hdpi:162:72 xhdpi:216:96 xxhdpi:324:144 xxxhdpi:432:192; do
+            IFS=: read d a l <<< "$pair"
+            mkdir -p $R/mipmap-$d
+            $IM icon-layer-bg.png -resize ${a}x${a} $R/mipmap-$d/ic_layer_bg.png
+            $IM icon-layer-fg.png -resize ${a}x${a} $R/mipmap-$d/ic_layer_fg.png
+            $IM icon-legacy.png -resize ${l}x${l} $R/mipmap-$d/ic_launcher.png
+            cp $R/mipmap-$d/ic_launcher.png $R/mipmap-$d/ic_launcher_round.png
+          done
+          mkdir -p $R/mipmap-anydpi-v26
+          for n in ic_launcher ic_launcher_round; do
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@mipmap/ic_layer_bg"/>\n  <foreground android:drawable="@mipmap/ic_layer_fg"/>\n</adaptive-icon>\n' > $R/mipmap-anydpi-v26/$n.xml
+          done
+          find $R -name 'splash.png' | while read f; do
+            dims=$($ID -format '%wx%h' "$f")
+            w=${dims%x*}
+            h=${dims#*x}
+            if [ "$w" -lt "$h" ]; then m=$w; else m=$h; fi
+            s=$(( m * 35 / 100 ))
+            $IM -size ${w}x${h} xc:'#0E1A3A' \( splash-logo.png -resize ${s}x${s} \) -gravity center -composite "$f"
+          done
+          sed -i 's/#303F9F/#0E1A3A/g; s/#3F51B5/#0E1A3A/g' $R/values/colors.xml
+
+      - name: Fixed signing key and version
+        run: |
+          mkdir -p ~/.android
+          cp emi.keystore ~/.android/debug.keystore
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "2.0"/' android/app/build.gradle
 
       - name: Build APK
         run: |
