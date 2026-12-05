@@ -22,11 +22,26 @@ jobs:
       - name: Prepare app
         run: |
           mkdir -p www
-          cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png fira-Medium.woff fira-SemiBold.woff fira-Bold.woff www/
+          cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png logo-mark.png fira-Medium.woff fira-SemiBold.woff fira-Bold.woff google-config.js www/
           npm init -y
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/share@6 @capacitor/filesystem@6 @capacitor/status-bar@6 @capacitor/haptics@6
           npx cap init "EMI Calculator" com.mytelecome.emi --web-dir www
           npx cap add android
+
+      - name: Google login plugin (optional)
+        run: |
+          CID=$(sed -n 's/.*GOOGLE_WEB_CLIENT_ID *= *"\([^"]*\)".*/\1/p' google-config.js | head -1)
+          echo "client id length: ${#CID}"
+          if [ -n "$CID" ]; then
+            npm install @codetrix-studio/capacitor-google-auth@3.4.0-rc.4 && echo "yes" > .gauth || echo "google plugin install failed - skipped"
+          fi
+          if [ -f .gauth ]; then
+            node -e "var f='capacitor.config.json',c=JSON.parse(require('fs').readFileSync(f,'utf8'));c.plugins=c.plugins||{};c.plugins.GoogleAuth={scopes:['profile','email','https://www.googleapis.com/auth/drive.file'],serverClientId:process.argv[1],forceCodeForRefreshToken:false};require('fs').writeFileSync(f,JSON.stringify(c,null,2));" "$CID"
+          fi
+          S=android/app/src/main/res/values/strings.xml
+          if [ -f .gauth ] && [ -f $S ]; then
+            sed -i "s#</resources>#    <string name=\"server_client_id\" translatable=\"false\">$CID</string>\n</resources>#" $S
+          fi
           npx cap sync android
 
       - name: Install ImageMagick
@@ -59,22 +74,89 @@ jobs:
             h=${dims#*x}
             if [ "$w" -lt "$h" ]; then m=$w; else m=$h; fi
             s=$(( m * 35 / 100 ))
-            $IM -size ${w}x${h} xc:'#0E1A3A' \( splash-logo.png -resize ${s}x${s} \) -gravity center -composite "$f"
+            $IM -size ${w}x${h} xc:'#0A4D3C' \( splash-logo.png -resize ${s}x${s} \) -gravity center -composite "$f"
           done
-          if [ -f $R/values/colors.xml ]; then sed -i 's/#303F9F/#0E1A3A/g; s/#3F51B5/#0E1A3A/g' $R/values/colors.xml; fi
+          if [ -f $R/values/colors.xml ]; then sed -i 's/#303F9F/#0A4D3C/g; s/#3F51B5/#0A4D3C/g' $R/values/colors.xml; fi
+
+      - name: Native print plugin and permissions
+        run: |
+          D=android/app/src/main/java/com/mytelecome/emi
+          mkdir -p $D
+          cp $D/MainActivity.java MainActivity.java.orig || true
+          cat > $D/NativePrint.java <<'JAVA'
+          package com.mytelecome.emi;
+
+          import android.content.Context;
+          import android.print.PrintAttributes;
+          import android.print.PrintDocumentAdapter;
+          import android.print.PrintManager;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "NativePrint")
+          public class NativePrint extends Plugin {
+              @PluginMethod
+              public void print(final PluginCall call) {
+                  final String name = call.getString("name", "EMI Calculator");
+                  getActivity().runOnUiThread(new Runnable() {
+                      @Override
+                      public void run() {
+                          try {
+                              PrintManager pm = (PrintManager) getActivity().getSystemService(Context.PRINT_SERVICE);
+                              PrintDocumentAdapter adapter = getBridge().getWebView().createPrintDocumentAdapter(name);
+                              pm.print(name, adapter, new PrintAttributes.Builder().build());
+                              call.resolve();
+                          } catch (Exception e) {
+                              call.reject("print failed");
+                          }
+                      }
+                  });
+              }
+          }
+          JAVA
+          cat > $D/MainActivity.java <<'JAVA'
+          package com.mytelecome.emi;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(NativePrint.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          JAVA
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<application android:requestLegacyExternalStorage="true"#' $M
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.VIBRATE"/>\n    <uses-permission android:name="android.permission.NFC"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>\n</manifest>#' $M
+          grep -n "uses-permission" $M || true
 
       - name: Fixed signing key and version
         run: |
           mkdir -p ~/.android
           cp emi.keystore ~/.android/debug.keystore
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
-          sed -i 's/versionName "1.0"/versionName "2.0"/' android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "2.2"/' android/app/build.gradle
 
       - name: Build APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          if ! ./gradlew assembleDebug; then
+            echo "=== first build failed, retrying without optional parts ==="
+            cd ..
+            D=android/app/src/main/java/com/mytelecome/emi
+            rm -f $D/NativePrint.java
+            cp MainActivity.java.orig $D/MainActivity.java || true
+            npm uninstall @codetrix-studio/capacitor-google-auth || true
+            npx cap sync android
+            cd android
+            ./gradlew assembleDebug
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
