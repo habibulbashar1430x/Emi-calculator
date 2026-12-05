@@ -76,4 +76,98 @@ jobs:
             s=$(( m * 35 / 100 ))
             $IM -size ${w}x${h} xc:'#0A4D3C' \( splash-logo.png -resize ${s}x${s} \) -gravity center -composite "$f"
           done
-          if [ -f $R/values/colors.xml ]; then sed -i 's/#303F9F/#0A4D3C/g; s/#3F51B5/#0A4D3C/g' $R/values/colors.xml; f
+          sed -i 's/#303F9F/#0A4D3C/g; s/#3F51B5/#0A4D3C/g' $R/values/colors.xml || true
+
+      - name: Native print plugin and permissions
+        run: |
+          D=android/app/src/main/java/com/mytelecome/emi
+          mkdir -p $D
+          cp $D/MainActivity.java MainActivity.java.orig || true
+          cat > $D/NativePrint.java <<'JAVA'
+          package com.mytelecome.emi;
+
+          import android.content.Context;
+          import android.print.PrintAttributes;
+          import android.print.PrintDocumentAdapter;
+          import android.print.PrintManager;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+
+          @CapacitorPlugin(name = "NativePrint")
+          public class NativePrint extends Plugin {
+              @PluginMethod
+              public void print(final PluginCall call) {
+                  final String name = call.getString("name", "EMI Calculator");
+                  getActivity().runOnUiThread(new Runnable() {
+                      @Override
+                      public void run() {
+                          try {
+                              PrintManager pm = (PrintManager) getActivity().getSystemService(Context.PRINT_SERVICE);
+                              PrintDocumentAdapter adapter = getBridge().getWebView().createPrintDocumentAdapter(name);
+                              pm.print(name, adapter, new PrintAttributes.Builder().build());
+                              call.resolve();
+                          } catch (Exception e) {
+                              call.reject("print failed");
+                          }
+                      }
+                  });
+              }
+          }
+          JAVA
+          cat > $D/MainActivity.java <<'JAVA'
+          package com.mytelecome.emi;
+
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(NativePrint.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          JAVA
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<application android:requestLegacyExternalStorage="true"#' $M
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.VIBRATE"/>\n    <uses-permission android:name="android.permission.NFC"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>\n</manifest>#' $M
+          grep -n "uses-permission" $M || true
+
+      - name: Fixed signing key and version
+        run: |
+          mkdir -p ~/.android
+          cp emi.keystore ~/.android/debug.keystore
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "2.2"/' android/app/build.gradle
+
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          try_build() {
+            for i in 1 2 3 4 5; do
+              echo "=== gradle attempt $i ==="
+              if ./gradlew assembleDebug --no-daemon; then return 0; fi
+              echo "attempt $i failed, waiting 60s (server may be rate-limiting)"
+              sleep 60
+            done
+            return 1
+          }
+          if ! try_build; then
+            echo "=== build failed, retrying without optional parts ==="
+            cd ..
+            D=android/app/src/main/java/com/mytelecome/emi
+            rm -f $D/NativePrint.java
+            cp MainActivity.java.orig $D/MainActivity.java || true
+            npm uninstall @codetrix-studio/capacitor-google-auth || true
+            npx cap sync android
+            cd android
+            try_build
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emi-calculator-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
