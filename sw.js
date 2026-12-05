@@ -1,7 +1,7 @@
-// অফলাইনে চালানোর জন্য সার্ভিস ওয়ার্কার (v3)
-var CACHE = "emi-calc-v3";
+// অফলাইনে চালানোর জন্য সার্ভিস ওয়ার্কার (v6)
+var CACHE = "emi-calc-v6";
 var FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png",
-  "./fira-Medium.woff", "./fira-SemiBold.woff", "./fira-Bold.woff"];
+  "./logo-mark.png", "./google-config.js", "./fira-Medium.woff", "./fira-SemiBold.woff", "./fira-Bold.woff"];
 
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }));
